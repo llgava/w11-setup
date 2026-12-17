@@ -963,10 +963,14 @@ function Show-SetupWindow {
   $groupCards = $ui.GroupCards
   $categoryTiles = $ui.CategoryTiles
 
+  # Do not use GetNewClosure() on handlers in this function: it binds them to a
+  # separate module that cannot see the setup functions or $script: variables
+  # unless everything runs in the global scope. This function stays on the call
+  # stack while the window is open, so its variables are already visible.
   $window.Add_SourceInitialized({
       $dark = (Resolve-SetupThemeName -Preference $script:ThemePreference) -eq 'dark'
       Set-SetupWindowChrome -Window $window -Dark:$dark
-    }.GetNewClosure())
+    })
 
   if ($ListOnly) {
     Update-SelectionSummary -Window $window -PackageChecks $packageChecks
@@ -1009,18 +1013,18 @@ function Show-SetupWindow {
 
   $refreshSummary = {
     Update-SelectionSummary -Window $window -PackageChecks $packageChecks
-  }.GetNewClosure()
+  }
 
   $refreshCatalog = {
     Set-VisiblePackages -PackageChecks $packageChecks -GroupCards $groupCards -Query $searchBox.Text -ActiveGroupId $state.PageId
-  }.GetNewClosure()
+  }
 
   $goToPage = {
     param([string]$PageId)
     $state.PageId = $PageId
     Show-SetupPage -Window $window -NavButtons $navButtons -Catalog $Catalog -PageId $PageId
     & $refreshCatalog
-  }.GetNewClosure()
+  }
 
   foreach ($entry in $packageChecks.Values) {
     $entry.CheckBox.Add_Checked($refreshSummary)
@@ -1034,14 +1038,14 @@ function Show-SetupWindow {
           $searchBox.Text = ''
         }
         & $goToPage ([string]$sender.Tag)
-      }.GetNewClosure())
+      })
   }
 
   foreach ($tile in $categoryTiles.Values) {
     $tile.Add_MouseLeftButtonUp({
         param($sender, $eventArgs)
         & $goToPage ([string]$sender.Tag)
-      }.GetNewClosure())
+      })
   }
 
   $searchBox.Add_TextChanged({
@@ -1057,7 +1061,7 @@ function Show-SetupWindow {
       }
 
       & $refreshCatalog
-    }.GetNewClosure())
+    })
 
   $selectAllButton.Add_Click({
       foreach ($entry in $packageChecks.Values) {
@@ -1065,7 +1069,7 @@ function Show-SetupWindow {
           $entry.CheckBox.IsChecked = $true
         }
       }
-    }.GetNewClosure())
+    })
 
   $selectNoneButton.Add_Click({
       foreach ($entry in $packageChecks.Values) {
@@ -1073,9 +1077,9 @@ function Show-SetupWindow {
           $entry.CheckBox.IsChecked = $false
         }
       }
-    }.GetNewClosure())
+    })
 
-  $closeButton.Add_Click({ $window.Close() }.GetNewClosure())
+  $closeButton.Add_Click({ $window.Close() })
 
   $installedStatusBrush = $window.FindResource('SuccessBrush')
   $missingStatusBrush = $window.FindResource('TextTertiaryBrush')
@@ -1086,7 +1090,7 @@ function Show-SetupWindow {
       if ($selected -and $selected.Tag) {
         Apply-SetupTheme -Window $window -Preference ([string]$selected.Tag)
       }
-    }.GetNewClosure())
+    })
 
   $themeChangedHandler = [Microsoft.Win32.UserPreferenceChangedEventHandler]{
     param($sender, $eventArgs)
@@ -1101,7 +1105,7 @@ function Show-SetupWindow {
           Apply-SetupTheme -Window $window -Preference 'system'
         }
       })
-  }.GetNewClosure()
+  }
   [Microsoft.Win32.SystemEvents]::add_UserPreferenceChanged($themeChangedHandler)
 
   $applyScanResults = {
@@ -1115,7 +1119,7 @@ function Show-SetupWindow {
         $entry.Status.Foreground = $missingStatusBrush
       }
     }
-  }.GetNewClosure()
+  }
 
   $scanTimer = New-Object System.Windows.Threading.DispatcherTimer
   $scanTimer.Interval = [TimeSpan]::FromMilliseconds(250)
@@ -1137,7 +1141,7 @@ function Show-SetupWindow {
           $footerHintText.Text = 'Review the selection and click Install selected.'
         }
       }
-    }.GetNewClosure())
+    })
 
   $progressTimer = New-Object System.Windows.Threading.DispatcherTimer
   $progressTimer.Interval = [TimeSpan]::FromMilliseconds(200)
@@ -1163,7 +1167,7 @@ function Show-SetupWindow {
           $footerHintText.Text = 'Everything selected was processed.'
         }
       }
-    }.GetNewClosure())
+    })
 
   $installButton.Add_Click({
       if ($state.Running) {
@@ -1219,7 +1223,7 @@ function Show-SetupWindow {
 
       Start-InstallWorker -State $state -Packages $selectedPackages -RunDebloat $runDebloat -UpgradeInstalled $upgradeInstalled
       $progressTimer.Start()
-    }.GetNewClosure())
+    })
 
   $window.Add_Closed({
       [Microsoft.Win32.SystemEvents]::remove_UserPreferenceChanged($themeChangedHandler)
@@ -1232,7 +1236,7 @@ function Show-SetupWindow {
         $script:InstallRunspace.Close()
         $script:InstallRunspace.Dispose()
       }
-    }.GetNewClosure())
+    })
 
   Update-SelectionSummary -Window $window -PackageChecks $packageChecks
   $window.Show() | Out-Null
