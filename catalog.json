@@ -1,0 +1,196 @@
+﻿{
+  "title": "Windows 11 Setup",
+  "githubRepo": "llgava/w11-setup",
+  "githubBranch": "main",
+  "groups": [
+    {
+      "id": "daily",
+      "name": "Daily use",
+      "description": "Everyday apps to get the machine ready after a format.",
+      "packages": [
+        {
+          "id": "Microsoft.WindowsTerminal",
+          "name": "Windows Terminal",
+          "description": "Modern Windows terminal.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/windows-terminal.png",
+          "selected": true
+        },
+        {
+          "id": "Starship.Starship",
+          "name": "Starship",
+          "description": "Fast, customizable terminal prompt.",
+          "iconUrl": "https://cdn.jsdelivr.net/npm/simple-icons-png/icons/starship.png",
+          "selected": true
+        },
+        {
+          "id": "Zen-Team.Zen-Browser",
+          "name": "Zen Browser",
+          "description": "Firefox-based browser focused on privacy.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/zen-browser.png",
+          "selected": true
+        },
+        {
+          "id": "Discord.Discord",
+          "name": "Discord",
+          "description": "Voice, video, and community chat.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/discord.png",
+          "selected": true
+        },
+        {
+          "id": "Spotify.Spotify",
+          "name": "Spotify",
+          "description": "Music and podcast player.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/spotify.png",
+          "selected": true
+        },
+        {
+          "id": "Valve.Steam",
+          "name": "Steam",
+          "description": "Game store and launcher.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/steam.png",
+          "selected": true
+        },
+        {
+          "id": "Notion.Notion",
+          "name": "Notion",
+          "description": "Notes, docs, and personal organization.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/notion.png",
+          "selected": true
+        },
+        {
+          "id": "LinearOrbit.Linear",
+          "name": "Linear",
+          "description": "Issue and project tracking.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/linear.png",
+          "selected": true
+        },
+        {
+          "id": "Anthropic.Claude",
+          "name": "Claude",
+          "description": "Anthropic assistant for chat and writing.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/claude.png",
+          "selected": true
+        },
+        {
+          "id": "7zip.7zip",
+          "name": "7-Zip",
+          "description": "File archiver.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/7-zip.png",
+          "selected": true
+        },
+        {
+          "id": "Proton.ProtonVPN",
+          "name": "Proton VPN",
+          "description": "VPN client focused on privacy.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proton-vpn.png",
+          "selected": false
+        }
+      ]
+    },
+    {
+      "id": "dev",
+      "name": "Development",
+      "description": "Coding, design, and runtime tools.",
+      "packages": [
+        {
+          "id": "Git.Git",
+          "name": "Git",
+          "description": "Version control.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/git.png",
+          "selected": true
+        },
+        {
+          "id": "Oracle.JDK.27",
+          "name": "Java JDK 27",
+          "description": "Java SE Development Kit.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/java.png",
+          "selected": true
+        },
+        {
+          "id": "OpenJS.NodeJS.LTS",
+          "name": "Node.js LTS",
+          "description": "JavaScript LTS runtime.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/node-js.png",
+          "selected": true
+        },
+        {
+          "id": "DenoLand.Deno",
+          "name": "Deno",
+          "description": "JavaScript and TypeScript runtime.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/deno.png",
+          "selected": true
+        },
+        {
+          "id": "Oven-sh.Bun",
+          "name": "Bun",
+          "description": "Runtime, bundler, and package manager.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/bun.png",
+          "selected": true
+        },
+        {
+          "id": "Python.Python.3.14",
+          "name": "Python 3",
+          "description": "Python 3 programming language.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/python.png",
+          "selected": true
+        },
+        {
+          "id": "HTTPie.HTTPie",
+          "name": "HTTPie",
+          "description": "HTTP client for APIs and the command line.",
+          "iconUrl": "https://cdn.jsdelivr.net/npm/simple-icons-png/icons/httpie.png",
+          "selected": false
+        },
+        {
+          "id": "WinSCP.WinSCP",
+          "name": "WinSCP",
+          "description": "SFTP, FTP, and SCP file client.",
+          "iconUrl": "assets/icons/winscp.png",
+          "selected": false
+        },
+        {
+          "id": "Microsoft.VisualStudioCode",
+          "name": "Visual Studio Code",
+          "description": "Code editor.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/visual-studio-code.png",
+          "selected": true
+        },
+        {
+          "id": "JetBrains.IntelliJIDEA.Community",
+          "name": "IntelliJ IDEA Community",
+          "description": "IDE for JVM and general development.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/intellij.png",
+          "selected": true
+        },
+        {
+          "id": "Figma.Figma",
+          "name": "Figma",
+          "description": "Interface design.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/selfhst/icons/png/figma.png",
+          "selected": false
+        },
+        {
+          "id": "JannisX11.Blockbench",
+          "name": "Blockbench",
+          "description": "Low-poly 3D modeling.",
+          "iconUrl": "https://cdn.jsdelivr.net/npm/simple-icons-png/icons/blockbench.png",
+          "selected": true
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "id": "debloat",
+      "name": "Windows debloat",
+      "description": "Remove default Windows apps and tweaks with the Win11Debloat script.",
+      "selected": true
+    },
+    {
+      "id": "upgradeInstalled",
+      "name": "Upgrade apps already installed",
+      "description": "If a package is already present, try to upgrade it instead of skipping.",
+      "selected": false
+    }
+  ]
+}

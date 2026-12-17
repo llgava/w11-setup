@@ -1,76 +1,124 @@
-#!/usr/bin/env pwsh
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Graphical Windows 11 setup with package selection.
 
+.DESCRIPTION
+  Loads the setup modules, opens a WPF window to select or clear winget apps,
+  and runs the installation with progress. Can be run locally or downloaded
+  from GitHub.
+#>
+
+[CmdletBinding()]
 param(
-  [switch]$withDebloat
+  [string]$CatalogPath,
+  [switch]$SkipStaRelaunch,
+  [switch]$ListOnly
 )
 
-$baseURL = "https://raw.githubusercontent.com/llgava/w11-setup/refs/heads/main"
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
 
-$options = @(
-  "Basic       `e[90m * Only common apps will be install`e[37m",
-  "Development `e[90m * Development apps and tools will be install`e[37m"
+$script:GitHubRepo = 'llgava/w11-setup'
+$script:GitHubBranch = 'main'
+$script:GitHubRawBase = "https://raw.githubusercontent.com/$($script:GitHubRepo)/refs/heads/$($script:GitHubBranch)"
+$script:DebloatUrl = 'https://debloat.raphi.re/'
+$script:InstallWorker = $null
+$script:InstallRunspace = $null
+$script:InstallHandle = $null
+$script:ScanWorker = $null
+$script:ScanRunspace = $null
+$script:SetupFiles = @(
+  'install.ps1'
+  'catalog.json'
+  'scripts/bootstrap.ps1'
+  'scripts/winget.ps1'
+  'scripts/ui.ps1'
+  'scripts/ui.xaml'
+  'scripts/setup.ps1'
+  'assets/icons/winscp.png'
 )
-$selectedIndex = 0
 
-function Render-ASCII {
-  try {
-    $asciiContent = Invoke-RestMethod -Uri "$baseURL/config/ascii.txt"
-    if ($asciiContent -is [array]) {
-      $asciiContent | ForEach-Object { Write-Host $_ }
-    } else {
-      Write-Host $asciiContent
-    }
-    Write-Host "`n"  # Linha em branco depois do ASCII
-  } catch {
-    Write-Host "Arquivo ascii.txt não encontrado.`n" -ForegroundColor Yellow
+function Get-LocalRoot {
+  if ($PSScriptRoot) {
+    return $PSScriptRoot
   }
+
+  if ($PSCommandPath) {
+    return Split-Path -Parent $PSCommandPath
+  }
+
+  return $null
 }
 
-Render-ASCII
-function Render-Menu {
-  Clear-Host
-  Render-ASCII
-  
-  Write-Host "What type of use the system will have?" -ForegroundColor Yellow
-  Write-Host "`e[90mNote: Use ↑ and ↓ to navigate and Enter to select`n"
-  for ($i = 0; $i -lt $options.Count; $i++) {
-    if ($i -eq $selectedIndex) {
-      Write-Host "» $($options[$i])" -ForegroundColor Green
-    } else {
-      Write-Host "  $($options[$i])"
+function Test-SetupRoot {
+  param(
+    [Parameter(Mandatory = $true)][string]$Root
+  )
+
+  foreach ($relativePath in $script:SetupFiles) {
+    $fullPath = Join-Path $Root ($relativePath -replace '/', [IO.Path]::DirectorySeparatorChar)
+    if (-not (Test-Path -LiteralPath $fullPath)) {
+      return $false
     }
   }
+
+  return $true
 }
 
-while ($true) {
-  Render-Menu
-  $ki = [Console]::ReadKey($true)
+function Save-RemoteFile {
+  param(
+    [Parameter(Mandatory = $true)][string]$Uri,
+    [Parameter(Mandatory = $true)][string]$Destination
+  )
 
-  # Move selection
-  switch ($ki.Key) {
-    'UpArrow'   { if ($selectedIndex -gt 0) { $selectedIndex-- } }
-    'DownArrow' { if ($selectedIndex -lt ($options.Count - 1)) { $selectedIndex++ } }
+  $directory = Split-Path -Parent $Destination
+  if ($directory -and -not (Test-Path -LiteralPath $directory)) {
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
   }
 
-  if ($ki.Key -eq 'Enter' -or $ki.KeyChar -eq "`r" -or $ki.KeyChar -eq "`n") {
-    break
+  Invoke-WebRequest -Uri $Uri -OutFile $Destination -UseBasicParsing
+}
+
+function Initialize-SetupRoot {
+  $localRoot = Get-LocalRoot
+  if ($localRoot -and (Test-SetupRoot -Root $localRoot)) {
+    $script:RuntimeRoot = $localRoot
+  } else {
+    $tempRoot = Join-Path $env:TEMP 'w11-setup'
+    foreach ($relativePath in $script:SetupFiles) {
+      $destination = Join-Path $tempRoot ($relativePath -replace '/', [IO.Path]::DirectorySeparatorChar)
+      $uri = "$($script:GitHubRawBase)/$relativePath"
+      Save-RemoteFile -Uri $uri -Destination $destination
+    }
+    $script:RuntimeRoot = $tempRoot
+  }
+
+  if ($CatalogPath) {
+    $script:CatalogFile = $CatalogPath
+  } else {
+    $script:CatalogFile = Join-Path $script:RuntimeRoot 'catalog.json'
   }
 }
 
-# Download and execute scripts from GitHub
-if ($selectedIndex -eq 1) {
-  $devScript = Invoke-RestMethod -Uri "$baseURL/scripts/devEnvironment.ps1"
-  & ([scriptblock]::Create($devScript))
+Initialize-SetupRoot
+
+$scriptNames = @(
+  'scripts/bootstrap.ps1'
+  'scripts/winget.ps1'
+  'scripts/ui.ps1'
+  'scripts/setup.ps1'
+)
+
+foreach ($relativePath in $scriptNames) {
+  $fullPath = Join-Path $script:RuntimeRoot ($relativePath -replace '/', [IO.Path]::DirectorySeparatorChar)
+  if (-not (Test-Path -LiteralPath $fullPath)) {
+    throw "Setup module not found: $fullPath"
+  }
+  . $fullPath
 }
 
-$mandatoryScript = Invoke-RestMethod -Uri "$baseURL/scripts/mandatory.ps1"
-& ([scriptblock]::Create($mandatoryScript))
+Restart-InStaIfNeeded -SkipStaRelaunch:$SkipStaRelaunch -CatalogPath $CatalogPath -ListOnly:$ListOnly
 
-if ($withDebloat) {
-  Write-Host "[info]" -NoNewline -ForegroundColor Yellow
-  Write-Host " Executing debloat script..." -ForegroundColor White
-  & ([scriptblock]::Create((Invoke-RestMethod "https://debloat.raphi.re/"))) -RunDefaults -Silent
-
-  $done = "`e[32m[done]`e[37m"
-  Write-Host "$done Debloat script executed."
-}
+$catalog = Read-Catalog
+Show-SetupWindow -Catalog $catalog -ListOnly:$ListOnly
