@@ -1239,17 +1239,13 @@ function Show-SetupWindow {
     })
 
   Update-SelectionSummary -Window $window -PackageChecks $packageChecks
-  $window.Show() | Out-Null
   $scanTimer.Start()
   Start-PackageScan -State $state -Catalog $Catalog
 
-  $app = [System.Windows.Application]::Current
-  if (-not $app) {
-    $app = New-Object System.Windows.Application
-  }
-
-  $app.MainWindow = $window
-  $app.Run($window) | Out-Null
+  # ShowDialog instead of Application.Run: when Application.Run ends it shuts
+  # down this thread's dispatcher, and every later run in the same PowerShell
+  # session then fails while loading the XAML.
+  $window.ShowDialog() | Out-Null
 
   if ($null -ne $script:ScanWorker) {
     $script:ScanWorker.Dispose()

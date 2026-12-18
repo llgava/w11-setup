@@ -118,7 +118,12 @@ foreach ($relativePath in $scriptNames) {
   . $fullPath
 }
 
-Restart-InStaIfNeeded -SkipStaRelaunch:$SkipStaRelaunch -CatalogPath $CatalogPath -ListOnly:$ListOnly
+$relaunchExitCode = Restart-InStaIfNeeded -SkipStaRelaunch:$SkipStaRelaunch -CatalogPath $CatalogPath -ListOnly:$ListOnly
+if ($null -ne $relaunchExitCode) {
+  # return, not exit: under irm | iex, exit would close the user's terminal.
+  $global:LASTEXITCODE = $relaunchExitCode
+  return
+}
 
 $catalog = Read-Catalog
 Show-SetupWindow -Catalog $catalog -ListOnly:$ListOnly

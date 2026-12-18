@@ -2,6 +2,14 @@
   return [System.Threading.Thread]::CurrentThread.GetApartmentState() -eq 'STA'
 }
 
+function Test-DispatcherShutDown {
+  Add-Type -AssemblyName WindowsBase
+  $dispatcher = [System.Windows.Threading.Dispatcher]::FromThread([System.Threading.Thread]::CurrentThread)
+  return $null -ne $dispatcher -and $dispatcher.HasShutdownStarted
+}
+
+# Returns the exit code of the new process when the setup was relaunched there,
+# or $null when it can run in this session.
 function Restart-InStaIfNeeded {
   param(
     [switch]$SkipStaRelaunch,
@@ -9,8 +17,14 @@ function Restart-InStaIfNeeded {
     [switch]$ListOnly
   )
 
-  if ($SkipStaRelaunch -or (Test-IsStaThread)) {
-    return
+  if ($SkipStaRelaunch) {
+    return $null
+  }
+
+  # A WPF window can't open again on a thread whose dispatcher was shut down,
+  # for example by an older version of this setup run earlier in this session.
+  if ((Test-IsStaThread) -and -not (Test-DispatcherShutDown)) {
+    return $null
   }
 
   $entryScript = Join-Path $script:RuntimeRoot 'install.ps1'
@@ -31,7 +45,7 @@ function Restart-InStaIfNeeded {
   }
 
   $process = Start-Process -FilePath 'powershell.exe' -ArgumentList $relaunchArgs -Wait -PassThru
-  exit $process.ExitCode
+  return $process.ExitCode
 }
 
 function Read-Catalog {
