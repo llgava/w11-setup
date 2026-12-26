@@ -9,9 +9,34 @@ Personal setup to get a freshly formatted Windows 11 machine ready, with a WPF w
 - Detects packages that are already installed
 - Installs the selected apps with `winget`
 - Can upgrade apps that are already installed
+- Sets up the Starship prompt when Starship is selected (see below)
+- Sets up Windows Terminal when Windows Terminal or Starship is selected (see below)
+- Can turn on Windows Developer Mode (Extras, off by default; asks for administrator permission)
+- Can install the W11 Cursor Dark mouse pointers by Jepri Creations (Extras, off by default). The files are in `assets/cursors/w11-dark`; they go to `%LOCALAPPDATA%\Cursors` and apply to the current user only, without administrator permission
 - Can run a Windows debloat
 
-The app catalog lives in [`catalog.json`](catalog.json). Edit that file to add or remove a package. Each package can include an `iconUrl` pointing to a square PNG.
+### Starship setup
+
+When Starship is in the selection, the setup also:
+
+- installs JetBrainsMono Nerd Font (`DEVCOM.JetBrainsMonoNerdFont`)
+- loads Starship in the PowerShell 7 and Windows PowerShell profiles
+- creates `~\.config\starship.toml` from the `nerd-font-symbols` preset, without the blank line before each prompt (`add_newline = false`)
+
+It keeps a profile that already loads Starship and an existing `starship.toml`.
+
+### Windows Terminal setup
+
+When Windows Terminal or Starship is in the selection, the setup:
+
+- adds the **Omni Dracula Traditional Contrast** color scheme (the terminal colors of the Omni Dracula Theme for VS Code) and makes it the default
+- sets a matching window theme, so the tab row uses the same dark tones as VS Code
+- opens PowerShell 7 and Windows PowerShell with `-NoLogo`, so the version banner does not show
+- sets JetBrainsMono Nerd Font as the default font when Starship was set up, unless another font is already chosen
+
+Before changing the Windows Terminal settings it saves a copy as `settings.json.bak`.
+
+The app catalog lives in [`catalog.json`](catalog.json). Edit that file to add or remove a package. Each package can include an `iconUrl` pointing to a square PNG, and a `source` for apps outside the winget repository (for example `"source": "msstore"` for Microsoft Store apps; the default is `winget`).
 
 ## Project layout
 

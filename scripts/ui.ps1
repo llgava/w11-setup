@@ -627,6 +627,11 @@ function New-PackageCard {
   }.GetNewClosure()
   $item.Add_MouseLeftButtonUp($toggle)
 
+  $source = 'winget'
+  if ($Package.PSObject.Properties.Name -contains 'source' -and -not [string]::IsNullOrWhiteSpace([string]$Package.source)) {
+    $source = [string]$Package.source
+  }
+
   $PackageChecks[$Package.id] = [pscustomobject]@{
     CheckBox    = $check
     Card        = $item
@@ -634,6 +639,7 @@ function New-PackageCard {
     Name        = $Package.name
     Description = $Package.description
     GroupId     = $GroupId
+    Source      = $source
   }
 
   return $item
@@ -1179,8 +1185,9 @@ function Show-SetupWindow {
           Where-Object { $_.CheckBox.IsChecked -eq $true } |
           ForEach-Object {
             [pscustomobject]@{
-              Id   = [string]$_.CheckBox.Tag
-              Name = $_.Name
+              Id     = [string]$_.CheckBox.Tag
+              Name   = $_.Name
+              Source = $_.Source
             }
           }
       )
@@ -1193,10 +1200,18 @@ function Show-SetupWindow {
       if ($optionChecks.ContainsKey('upgradeInstalled')) {
         $upgradeInstalled = $optionChecks['upgradeInstalled'].IsChecked -eq $true
       }
+      $enableDeveloperMode = $false
+      if ($optionChecks.ContainsKey('developerMode')) {
+        $enableDeveloperMode = $optionChecks['developerMode'].IsChecked -eq $true
+      }
+      $installCursor = $false
+      if ($optionChecks.ContainsKey('cursor')) {
+        $installCursor = $optionChecks['cursor'].IsChecked -eq $true
+      }
 
-      if ($selectedPackages.Count -eq 0 -and -not $runDebloat) {
+      if ($selectedPackages.Count -eq 0 -and -not $runDebloat -and -not $enableDeveloperMode -and -not $installCursor) {
         [System.Windows.MessageBox]::Show(
-          'Select at least one package or Windows debloat to continue.',
+          'Select at least one package or an extra option to continue.',
           'Nothing selected',
           'OK',
           'Information'
@@ -1221,7 +1236,7 @@ function Show-SetupWindow {
       $subtitleText.Text = 'Follow the progress below. Keep this window open until it finishes.'
       $footerHintText.Text = 'Do not close PowerShell while the installation is running.'
 
-      Start-InstallWorker -State $state -Packages $selectedPackages -RunDebloat $runDebloat -UpgradeInstalled $upgradeInstalled
+      Start-InstallWorker -State $state -Packages $selectedPackages -RunDebloat $runDebloat -UpgradeInstalled $upgradeInstalled -EnableDeveloperMode $enableDeveloperMode -InstallCursor $installCursor
       $progressTimer.Start()
     })
 

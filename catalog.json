@@ -84,6 +84,14 @@
           "description": "VPN client focused on privacy.",
           "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/proton-vpn.png",
           "selected": false
+        },
+        {
+          "id": "XP8CLZL93F5Z4P",
+          "name": "NVIDIA App",
+          "description": "NVIDIA drivers, GPU settings, and game capture.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/nvidia.png",
+          "source": "msstore",
+          "selected": false
         }
       ]
     },
@@ -191,6 +199,18 @@
       "name": "Upgrade apps already installed",
       "description": "If a package is already present, try to upgrade it instead of skipping.",
       "selected": false
+    },
+    {
+      "id": "developerMode",
+      "name": "Windows Developer Mode",
+      "description": "Turn on Developer Mode (sideloading, symlinks without admin). Asks for administrator permission.",
+      "selected": false
+    },
+    {
+      "id": "cursor",
+      "name": "W11 Cursor Dark",
+      "description": "Install and apply the W11 Cursor Dark mouse pointers by Jepri Creations, for this user only.",
+      "selected": true
     }
   ]
 }

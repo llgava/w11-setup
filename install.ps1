@@ -37,6 +37,23 @@ $script:SetupFiles = @(
   'scripts/ui.xaml'
   'scripts/setup.ps1'
   'assets/icons/winscp.png'
+  'assets/cursors/w11-dark/appstarting.ani'
+  'assets/cursors/w11-dark/arrow.cur'
+  'assets/cursors/w11-dark/crosshair.cur'
+  'assets/cursors/w11-dark/hand.cur'
+  'assets/cursors/w11-dark/help.cur'
+  'assets/cursors/w11-dark/ibeam.cur'
+  'assets/cursors/w11-dark/no.cur'
+  'assets/cursors/w11-dark/nwpen.cur'
+  'assets/cursors/w11-dark/person.cur'
+  'assets/cursors/w11-dark/pin.cur'
+  'assets/cursors/w11-dark/sizeall.cur'
+  'assets/cursors/w11-dark/sizenesw.cur'
+  'assets/cursors/w11-dark/sizens.cur'
+  'assets/cursors/w11-dark/sizenwse.cur'
+  'assets/cursors/w11-dark/sizewe.cur'
+  'assets/cursors/w11-dark/uparrow.cur'
+  'assets/cursors/w11-dark/wait.ani'
 )
 
 function Get-LocalRoot {
