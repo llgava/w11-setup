@@ -680,6 +680,23 @@ function New-GroupCard {
   return $section
 }
 
+function Get-UiGitConfigValue {
+  param([Parameter(Mandatory = $true)][string]$Key)
+
+  $git = Get-Command git -ErrorAction SilentlyContinue
+  if (-not $git) {
+    return ''
+  }
+  try {
+    $value = & $git.Source config --global --get $Key 2>$null
+    if ($LASTEXITCODE -eq 0 -and $value) {
+      return ([string]($value | Select-Object -First 1)).Trim()
+    }
+  } catch {
+  }
+  return ''
+}
+
 function New-OptionCard {
   param(
     [Parameter(Mandatory = $true)]$Option
@@ -723,6 +740,46 @@ function New-OptionCard {
 
   $textStack.Children.Add($title) | Out-Null
   $textStack.Children.Add($description) | Out-Null
+
+  # Optional text fields, shown while the option is checked.
+  $fieldBoxes = @{}
+  if ($Option.PSObject.Properties['fields'] -and $Option.fields) {
+    $fieldsPanel = New-Object System.Windows.Controls.StackPanel
+    $fieldsPanel.Margin = New-UiThickness 0, 4, 0, 0
+    $fieldsPanel.Cursor = [System.Windows.Input.Cursors]::Arrow
+    foreach ($field in $Option.fields) {
+      $label = New-Object System.Windows.Controls.TextBlock
+      $label.Text = $field.label
+      $label.Margin = New-UiThickness 0, 8, 0, 4
+      $label.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'TextSecondaryBrush')
+
+      $box = New-Object System.Windows.Controls.TextBox
+      $box.Tag = $field.id
+      $value = ''
+      if ($field.PSObject.Properties['gitConfig'] -and $field.gitConfig) {
+        $value = Get-UiGitConfigValue -Key ([string]$field.gitConfig)
+      }
+      if (-not $value -and $field.PSObject.Properties['default']) {
+        $value = [string]$field.default
+      }
+      $box.Text = $value
+
+      $fieldsPanel.Children.Add($label) | Out-Null
+      $fieldsPanel.Children.Add($box) | Out-Null
+      $fieldBoxes[[string]$field.id] = $box
+    }
+    $fieldsPanel.Visibility = if ($check.IsChecked -eq $true) { 'Visible' } else { 'Collapsed' }
+    # Clicks inside the fields must not toggle the card.
+    $fieldsPanel.Add_MouseLeftButtonUp({ param($sender, $eventArgs) $eventArgs.Handled = $true })
+    $textStack.Children.Add($fieldsPanel) | Out-Null
+
+    $showFields = {
+      $fieldsPanel.Visibility = if ($check.IsChecked -eq $true) { 'Visible' } else { 'Collapsed' }
+    }.GetNewClosure()
+    $check.Add_Checked($showFields)
+    $check.Add_Unchecked($showFields)
+  }
+
   $layout.Children.Add($textStack) | Out-Null
   $card.Child = $layout
 
@@ -738,6 +795,7 @@ function New-OptionCard {
   return [pscustomobject]@{
     Card     = $card
     CheckBox = $check
+    Fields   = $fieldBoxes
   }
 }
 
@@ -879,6 +937,7 @@ function New-SetupWindow {
   $homeCategoriesPanel = $window.FindName('HomeCategoriesPanel')
   $packageChecks = @{}
   $optionChecks = @{}
+  $optionFields = @{}
   $navButtons = @{}
   $groupCards = @{}
   $categoryTiles = @{}
@@ -941,6 +1000,19 @@ function New-SetupWindow {
     $optionUi = New-OptionCard -Option $option
     $optionsPanel.Children.Add($optionUi.Card) | Out-Null
     $optionChecks[$option.id] = $optionUi.CheckBox
+    $optionFields[$option.id] = $optionUi.Fields
+
+    # An option with "requires" shows only while that package is checked.
+    if ($option.PSObject.Properties['requires'] -and $packageChecks.ContainsKey([string]$option.requires)) {
+      $requiredCheck = $packageChecks[[string]$option.requires].CheckBox
+      $dependentCard = $optionUi.Card
+      $syncRequired = {
+        $dependentCard.Visibility = if ($requiredCheck.IsChecked -eq $true) { 'Visible' } else { 'Collapsed' }
+      }.GetNewClosure()
+      $requiredCheck.Add_Checked($syncRequired)
+      $requiredCheck.Add_Unchecked($syncRequired)
+      & $syncRequired
+    }
   }
 
   Update-ThemeCards
@@ -949,6 +1021,7 @@ function New-SetupWindow {
     Window         = $window
     PackageChecks  = $packageChecks
     OptionChecks   = $optionChecks
+    OptionFields   = $optionFields
     NavButtons     = $navButtons
     GroupCards     = $groupCards
     CategoryTiles  = $categoryTiles
@@ -965,6 +1038,7 @@ function Show-SetupWindow {
   $window = $ui.Window
   $packageChecks = $ui.PackageChecks
   $optionChecks = $ui.OptionChecks
+  $optionFields = $ui.OptionFields
   $navButtons = $ui.NavButtons
   $groupCards = $ui.GroupCards
   $categoryTiles = $ui.CategoryTiles
@@ -1208,8 +1282,30 @@ function Show-SetupWindow {
       if ($optionChecks.ContainsKey('cursor')) {
         $installCursor = $optionChecks['cursor'].IsChecked -eq $true
       }
+      $gitConfig = $null
+      # The card is hidden while Git is not checked; a hidden option does not run.
+      if ($optionChecks.ContainsKey('gitConfig') -and $optionChecks['gitConfig'].IsChecked -eq $true -and
+        $optionChecks['gitConfig'].Parent.Parent.Visibility -eq 'Visible') {
+        $gitFields = $optionFields['gitConfig']
+        $gitName = $gitFields['name'].Text.Trim()
+        $gitEmail = $gitFields['email'].Text.Trim()
+        $gitBranch = $gitFields['branch'].Text.Trim()
+        $gitProblem = $null
+        if (-not $gitName -or $gitName.Contains('"')) {
+          $gitProblem = 'Type your name for Git (without double quotes).'
+        } elseif ($gitEmail -notmatch '^[^@\s"]+@[^@\s"]+\.[^@\s"]+$') {
+          $gitProblem = 'Type a valid email for Git.'
+        } elseif ($gitBranch -notmatch '^(?!-)(?!.*\.\.)(?!.*//)[A-Za-z0-9._/-]+(?<![./])$') {
+          $gitProblem = 'Type a valid default branch name, such as main.'
+        }
+        if ($gitProblem) {
+          [System.Windows.MessageBox]::Show($gitProblem, 'Git config', 'OK', 'Information') | Out-Null
+          return
+        }
+        $gitConfig = @{ Name = $gitName; Email = $gitEmail; Branch = $gitBranch }
+      }
 
-      if ($selectedPackages.Count -eq 0 -and -not $runDebloat -and -not $enableDeveloperMode -and -not $installCursor) {
+      if ($selectedPackages.Count -eq 0 -and -not $runDebloat -and -not $enableDeveloperMode -and -not $installCursor -and -not $gitConfig) {
         [System.Windows.MessageBox]::Show(
           'Select at least one package or an extra option to continue.',
           'Nothing selected',
@@ -1236,7 +1332,7 @@ function Show-SetupWindow {
       $subtitleText.Text = 'Follow the progress below. Keep this window open until it finishes.'
       $footerHintText.Text = 'Do not close PowerShell while the installation is running.'
 
-      Start-InstallWorker -State $state -Packages $selectedPackages -RunDebloat $runDebloat -UpgradeInstalled $upgradeInstalled -EnableDeveloperMode $enableDeveloperMode -InstallCursor $installCursor
+      Start-InstallWorker -State $state -Packages $selectedPackages -RunDebloat $runDebloat -UpgradeInstalled $upgradeInstalled -EnableDeveloperMode $enableDeveloperMode -InstallCursor $installCursor -GitConfig $gitConfig
       $progressTimer.Start()
     })
 

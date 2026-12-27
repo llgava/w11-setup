@@ -11,8 +11,10 @@ Personal setup to get a freshly formatted Windows 11 machine ready, with a WPF w
 - Can upgrade apps that are already installed
 - Sets up the Starship prompt when Starship is selected (see below)
 - Sets up Windows Terminal when Windows Terminal or Starship is selected (see below)
+- Sets up WSL2 with the latest Ubuntu LTS when Docker Desktop is selected (see below)
 - Can turn on Windows Developer Mode (Extras, off by default; asks for administrator permission)
 - Can install the W11 Cursor Dark mouse pointers by Jepri Creations (Extras, off by default). The files are in `assets/cursors/w11-dark`; they go to `%LOCALAPPDATA%\Cursors` and apply to the current user only, without administrator permission
+- Can set your global Git config (Extras, off by default, shown only while Git is selected): you type the name, email and default branch (`main` by default) in the window, and it also sets `core.autocrlf true`. Name and email come prefilled when Git already has them
 - Can run a Windows debloat
 
 ### Starship setup
@@ -24,6 +26,15 @@ When Starship is in the selection, the setup also:
 - creates `~\.config\starship.toml` from the `nerd-font-symbols` preset, without the blank line before each prompt (`add_newline = false`)
 
 It keeps a profile that already loads Starship and an existing `starship.toml`.
+
+### WSL2 setup
+
+When Docker Desktop is in the selection, the setup runs this before the packages:
+
+- installs WSL2 with `wsl --install --no-distribution` if it is missing (asks for administrator permission)
+- installs the newest `Ubuntu-YY.04` from `wsl --list --online` (falls back to `Ubuntu`), unless an Ubuntu distribution is already there
+- if Windows needs a restart first, adds a one-time sign-in entry that finishes the Ubuntu install after the restart
+- leaves creating the Linux user to you: open Ubuntu from the Start menu the first time
 
 ### Windows Terminal setup
 

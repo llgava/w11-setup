@@ -72,6 +72,14 @@
           "selected": true
         },
         {
+          "id": "9PKTQ5699M62",
+          "name": "iCloud",
+          "description": "Apple iCloud Drive, Photos, and passwords.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/icloud.png",
+          "source": "msstore",
+          "selected": true
+        },
+        {
           "id": "7zip.7zip",
           "name": "7-Zip",
           "description": "File archiver.",
@@ -157,6 +165,13 @@
           "selected": false
         },
         {
+          "id": "Docker.DockerDesktop",
+          "name": "Docker Desktop",
+          "description": "Containers. Also sets up WSL2 with the latest Ubuntu LTS.",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/docker.png",
+          "selected": false
+        },
+        {
           "id": "Microsoft.VisualStudioCode",
           "name": "Visual Studio Code",
           "description": "Code editor.",
@@ -211,6 +226,18 @@
       "name": "W11 Cursor Dark",
       "description": "Install and apply the W11 Cursor Dark mouse pointers by Jepri Creations, for this user only.",
       "selected": true
+    },
+    {
+      "id": "gitConfig",
+      "name": "Git config",
+      "description": "Set your global Git name, email, and default branch, with core.autocrlf true.",
+      "selected": false,
+      "requires": "Git.Git",
+      "fields": [
+        { "id": "name", "label": "Name", "gitConfig": "user.name" },
+        { "id": "email", "label": "Email", "gitConfig": "user.email" },
+        { "id": "branch", "label": "Default branch", "default": "main" }
+      ]
     }
   ]
 }

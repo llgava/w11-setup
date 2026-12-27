@@ -49,12 +49,13 @@ function Start-InstallWorker {
     [bool]$RunDebloat,
     [bool]$UpgradeInstalled,
     [bool]$EnableDeveloperMode,
-    [bool]$InstallCursor
+    [bool]$InstallCursor,
+    $GitConfig
   )
 
   $worker = [powershell]::Create()
   $worker.AddScript({
-      param($State, $Packages, $RunDebloat, $UpgradeInstalled, $DebloatUrl, $EnableDeveloperMode, $InstallCursor, $CursorSource)
+      param($State, $Packages, $RunDebloat, $UpgradeInstalled, $DebloatUrl, $EnableDeveloperMode, $InstallCursor, $CursorSource, $GitConfig)
 
       function Add-WorkerLog {
         param([string]$Message)
@@ -149,6 +150,143 @@ function Start-InstallWorker {
           throw 'the setting did not stick.'
         }
         Add-WorkerLog '   Developer Mode is on.'
+      }
+
+      function Invoke-WorkerWsl {
+        param([string[]]$Arguments)
+        $previous = $env:WSL_UTF8
+        $env:WSL_UTF8 = '1'
+        try {
+          $output = & (Join-Path $env:SystemRoot 'System32\wsl.exe') @Arguments 2>&1 | Out-String
+          return @{
+            ExitCode = $LASTEXITCODE
+            Output   = $output
+          }
+        } finally {
+          $env:WSL_UTF8 = $previous
+        }
+      }
+
+      function Invoke-WorkerWslElevated {
+        param([string[]]$Arguments)
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $isAdmin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ($isAdmin) {
+          return (Invoke-WorkerWsl -Arguments $Arguments).ExitCode
+        }
+        $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\wsl.exe') -ArgumentList $Arguments `
+          -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+        return $process.ExitCode
+      }
+
+      function Test-WorkerWslPlatform {
+        $platform = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='VirtualMachinePlatform'" -ErrorAction SilentlyContinue
+        if (-not $platform -or $platform.InstallState -ne 1) {
+          return $false
+        }
+        return (Invoke-WorkerWsl -Arguments @('--version')).ExitCode -eq 0
+      }
+
+      function Install-WorkerWsl {
+        param([string]$RunOnceKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce')
+
+        $justInstalled = $false
+        if (Test-WorkerWslPlatform) {
+          Add-WorkerLog '   WSL2 is already installed.'
+        } else {
+          # The optional components need administrator rights: ask through UAC.
+          Add-WorkerLog '   installing WSL2 (asks for administrator permission)...'
+          $code = Invoke-WorkerWslElevated -Arguments @('--install', '--no-distribution')
+          if (@(0, 3010) -notcontains $code) {
+            throw "wsl --install failed with code $code."
+          }
+          $justInstalled = $true
+          Add-WorkerLog '   WSL2 installed.'
+        }
+
+        $installed = Invoke-WorkerWsl -Arguments @('--list', '--quiet')
+        if ($installed.ExitCode -eq 0) {
+          $ubuntu = @($installed.Output -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^Ubuntu' })
+          if ($ubuntu.Count -gt 0) {
+            Add-WorkerLog "   $($ubuntu[0]) is already installed."
+            return
+          }
+        }
+
+        # Newest Ubuntu-YY.04 in the online list; plain "Ubuntu" also tracks the latest LTS.
+        $distro = 'Ubuntu'
+        $online = Invoke-WorkerWsl -Arguments @('--list', '--online')
+        if ($online.ExitCode -eq 0) {
+          $latest = $online.Output -split '\r?\n' | ForEach-Object {
+            if ($_ -match '^\s*(Ubuntu-(\d+)\.04)\s') {
+              [pscustomobject]@{ Name = $Matches[1]; Year = [int]$Matches[2] }
+            }
+          } | Sort-Object Year -Descending | Select-Object -First 1
+          if ($latest) {
+            $distro = $latest.Name
+          }
+        }
+
+        # Distributions are per user, so this runs without elevation.
+        Add-WorkerLog "   installing $distro..."
+        $result = Invoke-WorkerWsl -Arguments @('--install', $distro, '--no-launch')
+        if ($result.ExitCode -eq 0) {
+          Add-WorkerLog "   $distro installed. Open it from the Start menu to create your Linux user."
+          return
+        }
+
+        if ($justInstalled) {
+          # WSL was just turned on and needs a restart first: finish at the next sign-in.
+          if (-not (Test-Path -LiteralPath $RunOnceKey)) {
+            New-Item -Path $RunOnceKey -Force | Out-Null
+          }
+          $command = "`"$(Join-Path $env:SystemRoot 'System32\wsl.exe')`" --install $distro"
+          New-ItemProperty -LiteralPath $RunOnceKey -Name 'w11-setup-ubuntu' -PropertyType String -Value $command -Force | Out-Null
+          Add-WorkerLog "   restart Windows to finish: $distro installs at the next sign-in and asks for your Linux user."
+          return
+        }
+
+        $detail = ($result.Output -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 1)
+        throw "$distro install failed with code $($result.ExitCode). $detail"
+      }
+
+      function Set-WorkerGitConfig {
+        param(
+          [Parameter(Mandatory = $true)]$Config,
+          [string]$GitPath,
+          [string]$ConfigFile
+        )
+
+        if (-not $GitPath) {
+          # Git may have been installed a moment ago, before PATH was refreshed.
+          $command = Get-Command git -ErrorAction SilentlyContinue
+          if ($command) {
+            $GitPath = $command.Source
+          } else {
+            $GitPath = @(
+              (Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
+              (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe')
+            ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          }
+        }
+        if (-not $GitPath) {
+          throw 'Git was not found. Select Git in Development, or install it first.'
+        }
+
+        $scope = if ($ConfigFile) { @('--file', $ConfigFile) } else { @('--global') }
+        $values = [ordered]@{
+          'user.name'          = [string]$Config.Name
+          'user.email'         = [string]$Config.Email
+          'init.defaultBranch' = [string]$Config.Branch
+          'core.autocrlf'      = 'true'
+        }
+        foreach ($key in $values.Keys) {
+          $output = & $GitPath config @scope $key $values[$key] 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) {
+            throw "git config $key failed: $($output.Trim())"
+          }
+        }
+        Add-WorkerLog "   set user.name, user.email, init.defaultBranch ($($Config.Branch)) and core.autocrlf (true)."
       }
 
       function Install-WorkerCursor {
@@ -476,17 +614,38 @@ public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, Syst
         $setupStarship = @($Packages | Where-Object { $_.Id -eq 'Starship.Starship' }).Count -gt 0
         $setupTerminal = $setupStarship -or @($Packages | Where-Object { $_.Id -eq 'Microsoft.WindowsTerminal' }).Count -gt 0
         $terminalFont = ''
+        $setupWsl = @($Packages | Where-Object { $_.Id -eq 'Docker.DockerDesktop' }).Count -gt 0
 
         $totalSteps = $Packages.Count
         if ($RunDebloat) { $totalSteps += 1 }
         if ($setupStarship) { $totalSteps += 1 }
         if ($setupTerminal) { $totalSteps += 1 }
         if ($EnableDeveloperMode) { $totalSteps += 1 }
+        if ($GitConfig) { $totalSteps += 1 }
         if ($InstallCursor) { $totalSteps += 1 }
+        if ($setupWsl) { $totalSteps += 1 }
         if ($totalSteps -lt 1) { $totalSteps = 1 }
 
         $completed = 0
         $failures = 0
+
+        # Before the packages, so Docker Desktop finds WSL2 ready.
+        if ($setupWsl) {
+          $State.Title = 'Setting up WSL2 and Ubuntu...'
+          Add-WorkerLog '-> WSL2 + Ubuntu LTS'
+          try {
+            Install-WorkerWsl
+          } catch {
+            $failures += 1
+            $message = $_.Exception.Message
+            if ($_.Exception -is [System.ComponentModel.Win32Exception] -or $message -match 'canceled|cancelled') {
+              $message = 'administrator permission was not granted.'
+            }
+            Add-WorkerLog "   WSL failed: $message"
+          }
+          $completed += 1
+          $State.Progress = [math]::Round(($completed / $totalSteps) * 100, 0)
+        }
 
         foreach ($package in $Packages) {
           $State.Title = "Installing $($package.Name)..."
@@ -585,6 +744,19 @@ public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, Syst
           $State.Progress = [math]::Round(($completed / $totalSteps) * 100, 0)
         }
 
+        if ($GitConfig) {
+          $State.Title = 'Setting up Git...'
+          Add-WorkerLog '-> Git config'
+          try {
+            Set-WorkerGitConfig -Config $GitConfig
+          } catch {
+            $failures += 1
+            Add-WorkerLog "   Git config failed: $($_.Exception.Message)"
+          }
+          $completed += 1
+          $State.Progress = [math]::Round(($completed / $totalSteps) * 100, 0)
+        }
+
         if ($EnableDeveloperMode) {
           $State.Title = 'Turning on Developer Mode...'
           Add-WorkerLog '-> Windows Developer Mode'
@@ -665,6 +837,7 @@ public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, Syst
   [void]$worker.AddArgument($EnableDeveloperMode)
   [void]$worker.AddArgument($InstallCursor)
   [void]$worker.AddArgument((Join-Path $script:RuntimeRoot 'assets\cursors\w11-dark'))
+  [void]$worker.AddArgument($GitConfig)
 
   $runspace = [runspacefactory]::CreateRunspace()
   $runspace.ApartmentState = 'MTA'
