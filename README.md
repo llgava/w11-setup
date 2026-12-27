@@ -14,7 +14,9 @@ Personal setup to get a freshly formatted Windows 11 machine ready, with a WPF w
 - Sets up WSL2 with the latest Ubuntu LTS when Docker Desktop is selected (see below)
 - Can turn on Windows Developer Mode (Extras, off by default; asks for administrator permission)
 - Can install the W11 Cursor Dark mouse pointers by Jepri Creations (Extras, off by default). The files are in `assets/cursors/w11-dark`; they go to `%LOCALAPPDATA%\Cursors` and apply to the current user only, without administrator permission
-- Can set your global Git config (Extras, off by default, shown only while Git is selected): you type the name, email and default branch (`main` by default) in the window, and it also sets `core.autocrlf true`. Name and email come prefilled when Git already has them
+- Can set your global Git config (Extras, shown and on by default only while Git is selected): you type the name and email (both required) and the default branch (`main` by default), and it also sets `core.autocrlf true`
+- Can rename the computer (Extras, off by default): the field starts with the current name. Asks for administrator permission and applies after a restart. The user folder under `C:\Users` keeps its name
+- When it finishes, offers **Restart now** or **Restart later**
 - Can run a Windows debloat
 
 ### Starship setup

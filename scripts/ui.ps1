@@ -680,23 +680,6 @@ function New-GroupCard {
   return $section
 }
 
-function Get-UiGitConfigValue {
-  param([Parameter(Mandatory = $true)][string]$Key)
-
-  $git = Get-Command git -ErrorAction SilentlyContinue
-  if (-not $git) {
-    return ''
-  }
-  try {
-    $value = & $git.Source config --global --get $Key 2>$null
-    if ($LASTEXITCODE -eq 0 -and $value) {
-      return ([string]($value | Select-Object -First 1)).Trim()
-    }
-  } catch {
-  }
-  return ''
-}
-
 function New-OptionCard {
   param(
     [Parameter(Mandatory = $true)]$Option
@@ -756,8 +739,8 @@ function New-OptionCard {
       $box = New-Object System.Windows.Controls.TextBox
       $box.Tag = $field.id
       $value = ''
-      if ($field.PSObject.Properties['gitConfig'] -and $field.gitConfig) {
-        $value = Get-UiGitConfigValue -Key ([string]$field.gitConfig)
+      if ($field.PSObject.Properties['prefill'] -and $field.prefill -eq 'computerName') {
+        $value = [System.Net.Dns]::GetHostName()
       }
       if (-not $value -and $field.PSObject.Properties['default']) {
         $value = [string]$field.default
@@ -1088,6 +1071,7 @@ function Show-SetupWindow {
       ScanDone        = $false
       WingetAvailable = $false
       ErrorMessage    = $null
+      RestartRequired = $false
       PageId          = 'home'
     })
 
@@ -1237,20 +1221,28 @@ function Show-SetupWindow {
 
       if ($state.Done) {
         $progressTimer.Stop()
-        $installButton.IsEnabled = $false
-        $installButton.Content = 'Done'
-        $closeButton.Content = 'Close'
-        $subtitleText.Text = 'Installation finished. You can close this window.'
-        if ($state.ErrorMessage) {
-          $footerHintText.Text = $state.ErrorMessage
+        $installButton.Content = 'Restart now'
+        $installButton.IsEnabled = $true
+        $closeButton.Content = 'Restart later'
+        if ($state.RestartRequired) {
+          $subtitleText.Text = 'Installation finished. Some changes apply only after a restart.'
         } else {
-          $footerHintText.Text = 'Everything selected was processed.'
+          $subtitleText.Text = 'Installation finished. Restart now or later.'
         }
+        $hint = if ($state.ErrorMessage) { $state.ErrorMessage } else { 'Everything selected was processed.' }
+        $footerHintText.Text = "$hint Save your work in other apps before restarting."
       }
     })
 
   $installButton.Add_Click({
       if ($state.Running) {
+        return
+      }
+      # After a run this button is "Restart now".
+      if ($state.Done) {
+        $installButton.IsEnabled = $false
+        $footerHintText.Text = 'Restarting...'
+        Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\shutdown.exe') -ArgumentList @('/r', '/t', '0') -WindowStyle Hidden
         return
       }
 
@@ -1291,21 +1283,43 @@ function Show-SetupWindow {
         $gitEmail = $gitFields['email'].Text.Trim()
         $gitBranch = $gitFields['branch'].Text.Trim()
         $gitProblem = $null
+        $gitFocus = $null
         if (-not $gitName -or $gitName.Contains('"')) {
-          $gitProblem = 'Type your name for Git (without double quotes).'
+          $gitProblem = 'Git config is on in Extras: type your name (without double quotes), or turn the option off.'
+          $gitFocus = $gitFields['name']
         } elseif ($gitEmail -notmatch '^[^@\s"]+@[^@\s"]+\.[^@\s"]+$') {
-          $gitProblem = 'Type a valid email for Git.'
+          $gitProblem = 'Git config is on in Extras: type a valid email, or turn the option off.'
+          $gitFocus = $gitFields['email']
         } elseif ($gitBranch -notmatch '^(?!-)(?!.*\.\.)(?!.*//)[A-Za-z0-9._/-]+(?<![./])$') {
-          $gitProblem = 'Type a valid default branch name, such as main.'
+          $gitProblem = 'Type a valid default branch name for Git, such as main.'
+          $gitFocus = $gitFields['branch']
         }
         if ($gitProblem) {
           [System.Windows.MessageBox]::Show($gitProblem, 'Git config', 'OK', 'Information') | Out-Null
+          & $goToPage 'extras'
+          [void]$gitFocus.Focus()
           return
         }
         $gitConfig = @{ Name = $gitName; Email = $gitEmail; Branch = $gitBranch }
       }
+      $newComputerName = ''
+      if ($optionChecks.ContainsKey('computerName') -and $optionChecks['computerName'].IsChecked -eq $true) {
+        $nameBox = $optionFields['computerName']['name']
+        $typedName = $nameBox.Text.Trim()
+        if ($typedName -notmatch '^(?=.{1,15}$)(?![0-9]+$)(?!-)[A-Za-z0-9-]+(?<!-)$') {
+          [System.Windows.MessageBox]::Show(
+            'Type a computer name with up to 15 letters, digits, or hyphens (not only digits, and no hyphen at the start or end), or turn the option off.',
+            'Computer name', 'OK', 'Information') | Out-Null
+          & $goToPage 'extras'
+          [void]$nameBox.Focus()
+          return
+        }
+        if ($typedName -cne [System.Net.Dns]::GetHostName()) {
+          $newComputerName = $typedName
+        }
+      }
 
-      if ($selectedPackages.Count -eq 0 -and -not $runDebloat -and -not $enableDeveloperMode -and -not $installCursor -and -not $gitConfig) {
+      if ($selectedPackages.Count -eq 0 -and -not $runDebloat -and -not $enableDeveloperMode -and -not $installCursor -and -not $gitConfig -and -not $newComputerName) {
         [System.Windows.MessageBox]::Show(
           'Select at least one package or an extra option to continue.',
           'Nothing selected',
@@ -1316,6 +1330,7 @@ function Show-SetupWindow {
       }
 
       $state.Running = $true
+      $state.RestartRequired = $false
       $state.Done = $false
       $state.Progress = 0
       $state.Title = 'Preparing installation...'
@@ -1332,7 +1347,7 @@ function Show-SetupWindow {
       $subtitleText.Text = 'Follow the progress below. Keep this window open until it finishes.'
       $footerHintText.Text = 'Do not close PowerShell while the installation is running.'
 
-      Start-InstallWorker -State $state -Packages $selectedPackages -RunDebloat $runDebloat -UpgradeInstalled $upgradeInstalled -EnableDeveloperMode $enableDeveloperMode -InstallCursor $installCursor -GitConfig $gitConfig
+      Start-InstallWorker -State $state -Packages $selectedPackages -RunDebloat $runDebloat -UpgradeInstalled $upgradeInstalled -EnableDeveloperMode $enableDeveloperMode -InstallCursor $installCursor -GitConfig $gitConfig -NewComputerName $newComputerName
       $progressTimer.Start()
     })
 

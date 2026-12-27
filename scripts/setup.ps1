@@ -50,12 +50,13 @@ function Start-InstallWorker {
     [bool]$UpgradeInstalled,
     [bool]$EnableDeveloperMode,
     [bool]$InstallCursor,
-    $GitConfig
+    $GitConfig,
+    [string]$NewComputerName
   )
 
   $worker = [powershell]::Create()
   $worker.AddScript({
-      param($State, $Packages, $RunDebloat, $UpgradeInstalled, $DebloatUrl, $EnableDeveloperMode, $InstallCursor, $CursorSource, $GitConfig)
+      param($State, $Packages, $RunDebloat, $UpgradeInstalled, $DebloatUrl, $EnableDeveloperMode, $InstallCursor, $CursorSource, $GitConfig, $NewComputerName)
 
       function Add-WorkerLog {
         param([string]$Message)
@@ -201,6 +202,7 @@ function Start-InstallWorker {
             throw "wsl --install failed with code $code."
           }
           $justInstalled = $true
+          $State.RestartRequired = $true
           Add-WorkerLog '   WSL2 installed.'
         }
 
@@ -248,6 +250,39 @@ function Start-InstallWorker {
 
         $detail = ($result.Output -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 1)
         throw "$distro install failed with code $($result.ExitCode). $detail"
+      }
+
+      function Rename-WorkerComputer {
+        param(
+          [Parameter(Mandatory = $true)][string]$NewName,
+          [string]$CurrentName = [System.Net.Dns]::GetHostName()
+        )
+
+        if ($NewName -notmatch '^(?=.{1,15}$)(?![0-9]+$)(?!-)[A-Za-z0-9-]+(?<!-)$') {
+          throw "'$NewName' is not a valid computer name."
+        }
+        if ($CurrentName -ceq $NewName) {
+          Add-WorkerLog "   the computer is already named $NewName."
+          return $false
+        }
+
+        # Windows PowerShell has Rename-Computer in every version; the name was validated above.
+        $command = "Rename-Computer -NewName '$NewName' -Force -ErrorAction Stop -WarningAction SilentlyContinue"
+        $arguments = @('-NoProfile', '-NonInteractive', '-Command', $command)
+        $powershellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $isAdmin = ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ($isAdmin) {
+          $process = Start-Process -FilePath $powershellPath -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+        } else {
+          Add-WorkerLog '   asking for administrator permission...'
+          $process = Start-Process -FilePath $powershellPath -ArgumentList $arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+        }
+        if ($process.ExitCode -ne 0) {
+          throw "Rename-Computer failed with code $($process.ExitCode)."
+        }
+        Add-WorkerLog "   renamed from $CurrentName to $NewName. It applies after a restart."
+        return $true
       }
 
       function Set-WorkerGitConfig {
@@ -622,6 +657,7 @@ public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, Syst
         if ($setupTerminal) { $totalSteps += 1 }
         if ($EnableDeveloperMode) { $totalSteps += 1 }
         if ($GitConfig) { $totalSteps += 1 }
+        if ($NewComputerName) { $totalSteps += 1 }
         if ($InstallCursor) { $totalSteps += 1 }
         if ($setupWsl) { $totalSteps += 1 }
         if ($totalSteps -lt 1) { $totalSteps = 1 }
@@ -787,6 +823,25 @@ public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, Syst
           $State.Progress = [math]::Round(($completed / $totalSteps) * 100, 0)
         }
 
+        if ($NewComputerName) {
+          $State.Title = 'Renaming the computer...'
+          Add-WorkerLog "-> Computer name"
+          try {
+            if (Rename-WorkerComputer -NewName $NewComputerName) {
+              $State.RestartRequired = $true
+            }
+          } catch {
+            $failures += 1
+            $message = $_.Exception.Message
+            if ($_.Exception -is [System.ComponentModel.Win32Exception] -or $message -match 'canceled|cancelled') {
+              $message = 'administrator permission was not granted.'
+            }
+            Add-WorkerLog "   rename failed: $message"
+          }
+          $completed += 1
+          $State.Progress = [math]::Round(($completed / $totalSteps) * 100, 0)
+        }
+
         if ($RunDebloat) {
           $State.Title = 'Running Windows debloat...'
           Add-WorkerLog '-> Windows debloat'
@@ -838,6 +893,7 @@ public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, Syst
   [void]$worker.AddArgument($InstallCursor)
   [void]$worker.AddArgument((Join-Path $script:RuntimeRoot 'assets\cursors\w11-dark'))
   [void]$worker.AddArgument($GitConfig)
+  [void]$worker.AddArgument($NewComputerName)
 
   $runspace = [runspacefactory]::CreateRunspace()
   $runspace.ApartmentState = 'MTA'

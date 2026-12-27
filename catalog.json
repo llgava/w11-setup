@@ -230,13 +230,22 @@
     {
       "id": "gitConfig",
       "name": "Git config",
-      "description": "Set your global Git name, email, and default branch, with core.autocrlf true.",
-      "selected": false,
+      "description": "Set your global Git name, email, and default branch, with core.autocrlf true. Name and email are required.",
+      "selected": true,
       "requires": "Git.Git",
       "fields": [
-        { "id": "name", "label": "Name", "gitConfig": "user.name" },
-        { "id": "email", "label": "Email", "gitConfig": "user.email" },
+        { "id": "name", "label": "Name (required)" },
+        { "id": "email", "label": "Email (required)" },
         { "id": "branch", "label": "Default branch", "default": "main" }
+      ]
+    },
+    {
+      "id": "computerName",
+      "name": "Computer name",
+      "description": "Rename this computer. Asks for administrator permission and applies after a restart. Your user folder (C:\\Users\\...) keeps its name.",
+      "selected": false,
+      "fields": [
+        { "id": "name", "label": "New computer name (up to 15 letters, digits, or hyphens)", "prefill": "computerName" }
       ]
     }
   ]
